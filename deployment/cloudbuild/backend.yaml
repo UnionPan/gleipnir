@@ -48,14 +48,24 @@ steps:
       - '--port'
       - '8080'
       - '--env-vars-file=deployment/env/backend.env'
-      # The API compiles its programs before the port opens (WARM_UP=startup).
-      # Cloud Run gives an instance full CPU only while it starts or serves, so the
-      # compile belongs in startup, with extra CPU there.
+      # Extra CPU while an instance starts (imports, loading the compile cache).
       - '--cpu-boost'
-      # One instance stays compiled, so visitors never wait through that startup;
-      # a new revision takes traffic only once its own compile is done.
+      # Scales to zero, so an idle API costs nothing. A cold start loads the
+      # compiled programs from the jax-cache bucket instead of compiling them
+      # (about two minutes): backend.env sets JAX_CACHE_DIR and WARM_UP=off,
+      # and each program loads on its first use (backend/core/compile_cache.py).
       - '--min-instances'
-      - '1'
+      - '0'
+      # The bucket is mounted with Cloud Storage FUSE, which gen2 runs natively.
+      # Cleared and added again, so every deploy sets the same volume.
+      - '--execution-environment'
+      - 'gen2'
+      - '--clear-volumes'
+      - '--clear-volume-mounts'
+      - '--add-volume'
+      - 'name=jax-cache,type=cloud-storage,bucket=$PROJECT_ID-jax-cache'
+      - '--add-volume-mount'
+      - 'volume=jax-cache,mount-path=/jax-cache'
       # Compute guard, platform side: an instance takes at most 20 requests at
       # once (heavy ones also queue for its 2 job slots), and abuse cannot scale
       # past 3 instances of cost.
