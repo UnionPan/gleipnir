@@ -28,6 +28,7 @@ The API's programs (the Hedging Lab's simulations, the chain fits, the Bayesian 
 Production compiles each one once and keeps it in JAX's persistent compilation cache, in the Cloud Storage bucket `<project>-jax-cache` (`backend/core/compile_cache.py`).
 An instance copies the bucket's programs to local disk when it starts, loads each program on its first use (`WARM_UP=off`), and copies the programs it compiled back to the bucket when Cloud Run stops it.
 Each JAX version and CPU type has its own folder in the bucket, because XLA compiles for the CPU it runs on.
+A bucket that cannot be read or written costs compiles, never a failed startup.
 After a deploy that changes a program, the first request that needs it compiles it, once per CPU type.
 
 Cloud Run settings (`deployment/cloudbuild/backend.yaml`): 4 GiB memory, 2 CPUs with startup CPU boost, 300 s request timeout, port 8080, the gen2 execution environment with the cache bucket mounted at `/jax-cache`, and no minimum instance.
