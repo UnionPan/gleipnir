@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from backend.core.config import settings
+from backend.core.compile_cache import CompileCache
 from backend.core.compute_guard import Overloaded, admit_request
 from backend.api.v1.api import api_router
 from backend.services import warm_up
@@ -25,16 +26,23 @@ if not _app_logger.handlers:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Compile the API's programs as settings.WARM_UP says.
+    """Load the compile cache, if any, and compile as settings.WARM_UP says;
+    at shutdown, save the programs compiled since.
 
     Uvicorn opens its port only after this startup returns, so "startup" holds
     traffic until every program is compiled.
     """
+    cache = CompileCache(settings.JAX_CACHE_DIR) if settings.JAX_CACHE_DIR else None
+    if cache is not None:
+        await asyncio.to_thread(cache.load)
     if settings.WARM_UP == "startup":
         await asyncio.to_thread(warm_up.warm_up)
     elif settings.WARM_UP == "background":
         threading.Thread(target=warm_up.warm_up, name="warm-up", daemon=True).start()
     yield
+    if cache is not None:
+        # Cloud Run sends SIGTERM 10 s before it stops an idle instance.
+        await asyncio.to_thread(cache.save)
 
 
 app = FastAPI(
