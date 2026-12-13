@@ -9,9 +9,14 @@
 
 export const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
 
+// The API scales to zero on Cloud Run, so the first request after an idle
+// spell waits while an instance starts and loads its compile cache (13-25 s
+// seen before the server answers). A minute covers that and the request.
+export const REQUEST_TIMEOUT_MS = 60_000;
+
 export const API_CONFIG = {
   baseURL: API_BASE_URL,
-  timeout: 30000, // 30 seconds
+  timeout: REQUEST_TIMEOUT_MS,
   headers: {
     'Content-Type': 'application/json',
   },

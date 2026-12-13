@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { describeApiError } from './apiError';
-import { API_BASE_URL } from '../config/api.config';
+import { API_BASE_URL, REQUEST_TIMEOUT_MS } from '../config/api.config';
 
 /** A metric across training seeds: its mean, sample standard deviation and per-seed values. */
 export interface SeedStat {
@@ -158,7 +158,7 @@ export interface LearningDemos {
 
 export async function fetchLearningDemos(): Promise<LearningDemos> {
   try {
-    const response = await axios.get<LearningDemos>(`${API_BASE_URL}/rl/demos`, { timeout: 30_000 });
+    const response = await axios.get<LearningDemos>(`${API_BASE_URL}/rl/demos`, { timeout: REQUEST_TIMEOUT_MS });
     return response.data;
   } catch (error) {
     throw new Error(describeApiError(error, 'Could not load the trained hedgers'));
