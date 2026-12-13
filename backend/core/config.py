@@ -33,9 +33,9 @@ class Settings(BaseSettings):
     WARM_UP: Literal["startup", "background", "off"] = "startup"
 
     # Where compiled programs persist across restarts (backend/core/compile_cache.py):
-    # production mounts a Cloud Storage bucket here and sets WARM_UP=off, so a
-    # cold start loads each program on its first use instead of compiling
-    # everything. Empty: no persistent cache.
+    # a Cloud Storage bucket (gs://bucket) or a directory. Production uses its
+    # bucket and sets WARM_UP=off, so a cold start loads each program on its
+    # first use instead of compiling everything. Empty: no persistent cache.
     JAX_CACHE_DIR: str = ""
 
     # Compute guard (backend/core/compute_guard.py). Proxies that append to

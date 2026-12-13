@@ -23,6 +23,14 @@ steps:
       - 'push'
       - 'gcr.io/$PROJECT_ID/options-desk-backend:latest'
 
+  # The compile cache's bucket is named after the project, whose ID this public
+  # repo keeps out of its files (the deploy workflow passes it as a secret).
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - 'echo "JAX_CACHE_DIR=gs://$PROJECT_ID-jax-cache" >> deployment/env/backend.env'
+
   # Deploy to Cloud Run
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
@@ -52,20 +60,18 @@ steps:
       - '--cpu-boost'
       # Scales to zero, so an idle API costs nothing. A cold start loads the
       # compiled programs from the jax-cache bucket instead of compiling them
-      # (about two minutes): backend.env sets JAX_CACHE_DIR and WARM_UP=off,
+      # (about two minutes): the step above sets JAX_CACHE_DIR, backend.env sets
+      # WARM_UP=off and caps the code at AVX2 so every host shares the cache,
       # and each program loads on its first use (backend/core/compile_cache.py).
       - '--min-instances'
       - '0'
-      # The bucket is mounted with Cloud Storage FUSE, which gen2 runs natively.
-      # Cleared and added again, so every deploy sets the same volume.
+      # gen2 reaches Python as fast as gen1 did (13-25 s against 15-26 s).
       - '--execution-environment'
       - 'gen2'
+      # No volumes: the compile cache reaches its bucket through the client
+      # library. Clearing them also removes the mount earlier deploys added.
       - '--clear-volumes'
       - '--clear-volume-mounts'
-      - '--add-volume'
-      - 'name=jax-cache,type=cloud-storage,bucket=$PROJECT_ID-jax-cache'
-      - '--add-volume-mount'
-      - 'volume=jax-cache,mount-path=/jax-cache'
       # Compute guard, platform side: an instance takes at most 20 requests at
       # once (heavy ones also queue for its 2 job slots), and abuse cannot scale
       # past 3 instances of cost.
