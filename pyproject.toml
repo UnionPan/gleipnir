@@ -48,6 +48,7 @@ web = [
     "pydantic>=2.4.0",
     "pydantic-settings>=2.0.3",
     "yfinance>=0.2.28",
+    "google-cloud-storage>=3.0",  # the compile cache's bucket (backend/core/compile_cache.py)
 ]
 # Torch agents and training loops (deep hedging, POMARL).
 rl = [

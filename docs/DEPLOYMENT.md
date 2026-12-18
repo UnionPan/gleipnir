@@ -26,16 +26,20 @@ Dependencies are installed exactly from `uv.lock`, so mjollnir is the commit pin
 Only the `web` extra is installed (the API does not use torch).
 The API's programs (the Hedging Lab's simulations, the chain fits, the Bayesian fits) take about two minutes to compile on Cloud Run.
 Production compiles each one once and keeps it in JAX's persistent compilation cache, in the Cloud Storage bucket `<project>-jax-cache` (`backend/core/compile_cache.py`).
-An instance copies the bucket's programs to local disk when it starts, loads each program on its first use (`WARM_UP=off`), and copies the programs it compiled back to the bucket when Cloud Run stops it.
-Each JAX version and CPU type has its own folder in the bucket, because XLA compiles for the CPU it runs on.
+An instance downloads the bucket's programs to local disk when it starts, loads each program on its first use (`WARM_UP=off`), and uploads the programs it compiled when Cloud Run stops it.
+Cloud Run allows 10 seconds for that, so the transfers run in parallel through the Cloud Storage client, and an upload never replaces a program another instance saved first.
+XLA compiles for the CPU it runs on, and Cloud Run's hosts differ, so production caps the compiled code at AVX2 (`XLA_FLAGS` in `backend.env`), which every host has.
+All hosts then share one folder per JAX version; the cap made no measurable difference to the lab's run times.
+Without the cap each CPU type gets its own folder.
 A bucket that cannot be read or written costs compiles, never a failed startup.
-After a deploy that changes a program, the first request that needs it compiles it, once per CPU type.
+After a deploy that changes a program, the first request that needs it compiles it, once.
 
-Cloud Run settings (`deployment/cloudbuild/backend.yaml`): 4 GiB memory, 2 CPUs with startup CPU boost, 300 s request timeout, port 8080, the gen2 execution environment with the cache bucket mounted at `/jax-cache`, and no minimum instance.
+Cloud Run settings (`deployment/cloudbuild/backend.yaml`): 4 GiB memory, 2 CPUs with startup CPU boost, 300 s request timeout, port 8080, the gen2 execution environment, and no minimum instance.
+The build adds `JAX_CACHE_DIR=gs://<project>-jax-cache` to `backend.env`, because this public repo keeps the project ID out of its files.
 The service scales to zero, so it costs nothing while idle; a visitor after an idle spell waits for a cold start.
 One instance kept warm (`--min-instances 1`) avoids that wait but costs about $39 a month at 2 CPUs and 4 GiB, billed at Cloud Run's idle rate.
 
-The bucket is created once, before the first deploy that mounts it:
+The bucket is created once, before the first deploy that uses it:
 
 ```bash
 gcloud storage buckets create "gs://$PROJECT_ID-jax-cache" --project="$PROJECT_ID" \
@@ -54,7 +58,8 @@ Backend settings are environment variables read by `backend/core/config.py`; pro
 | `BACKEND_CORS_ORIGINS` | JSON list of allowed browser origins, e.g. `["https://app.yunianpan.com"]` |
 | `DEFAULT_RISK_FREE_RATE` | Default rate for endpoints that take one |
 | `WARM_UP` | When the compiled programs (lab simulations, Heston chain fit) compile: `startup` (default, before the port opens), `background` (in a thread; `make dev` uses it) or `off` (on first use; production, with the cache) |
-| `JAX_CACHE_DIR` | Where compiled programs persist across restarts: production mounts the cache bucket at `/jax-cache`. Empty (default): no persistent cache |
+| `JAX_CACHE_DIR` | Where compiled programs persist across restarts: a Cloud Storage bucket (`gs://bucket`; production, set by the build) or a directory. Empty (default): no persistent cache |
+| `XLA_FLAGS` | XLA's options; production caps compiled CPU code at AVX2 (`--xla_cpu_max_isa=AVX2`) so every Cloud Run host shares the compile cache |
 | `MJOLLNIR_JAX_BACKEND` | JAX device: `cpu` (default) or `cuda` |
 
 The frontend reads `REACT_APP_API_URL` at build time from `frontend/.env.production`.

@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'deployment/docker/backend/**'
       - 'deployment/cloudbuild/backend.yaml'
+      - 'deployment/env/backend.env'
       - 'pyproject.toml'
       - 'uv.lock'
       # gcloud filters the build upload by .gitignore (there is no .gcloudignore)
